@@ -1,0 +1,30 @@
+name: Build and release Proxy Panel
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Publish portable exe
+        shell: pwsh
+        run: |
+          dotnet publish ProxyPanel.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=false -o publish
+      - name: Create or update release v0.1.3
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v0.1.3"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag publish/ProxyPanel-Beta.exe --title "Proxy Panel Beta v0.1.3" --notes "Beta v0.1.3: scroll hanya list proxy, sidebar utuh, pill status/port ringkas."
+          } else {
+            gh release upload $tag publish/ProxyPanel-Beta.exe --clobber
+          }
