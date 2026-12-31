@@ -1,6 +1,6 @@
 {
   "version": "0.1.3",
-  "url": "https://github.com/setiawan9-cpu/proxy-panel/releases/download/v0.1.3/ProxyPanel-Beta.exe",
-  "notes": "Beta v0.1.3: scroll hanya list proxy, sidebar utuh, pill status/port ringkas.",
-  "sha256": "c54f53ee56189d8454a55b61088482848ca0533af9e48afa8f65f35d2e68119d"
+  "url": "https://github.com/setiawan9-cpu/proxy-panel/releases/download/v0.1.3/ProxyPanel-Beta.zip",
+  "notes": "- Panel URnetwork 78xx dan Username/Password 79xx: sidebar, header judul, keterangan, tombol Tambah/Edit/Hapus/Test IP, dan header kolom tabel tetap diam. Yang scroll hanya daftar/list proxy-nya - Dashboard: kartu, tombol, dan catatan tetap diam; pratinjau gost.yaml mengisi sisa ruang dan scroll sendiri. Pengaturan: judul tetap diam, konten panjang di bawahnya saja yang scroll - Item sidebar aktif \"Username/Password 79xx\" utuh tidak kepotong lagi (sidebar dilebarkan, teks dirapikan) - Pill statu",
+  "sha256": "8c85d4098fd84d75daa7a89212077953003ad8a0a28f32e6df44a79245b18e3b"
 }
