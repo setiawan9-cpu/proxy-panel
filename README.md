@@ -1,7 +1,7 @@
-# Proxy Panel Beta v0.1.3 (Portabel)
+# Proxy Panel Beta v0.1.8 (Portabel)
 
 Aplikasi Windows native WPF tema gelap modern (jendela aplikasi sendiri, **bukan browser**) untuk mengelola
-proxy URnetwork dan proxy username/password lewat GOST lokal, untuk Muse Switcher
+proxy URnetwork dan proxy HTTP/SOCKS5 (login opsional) lewat GOST lokal, untuk Muse Switcher
 dan multi-browser. Tiap akun/profil dikasih port lokal sendiri, IP/port berbeda-beda.
 
 ## Portabel — tanpa installer
@@ -15,7 +15,7 @@ dan multi-browser. Tiap akun/profil dikasih port lokal sendiri, IP/port berbeda-
 
 ## Cara pakai
 
-1. Extract `ProxyPanel-Beta-v0.1.3.zip` ke folder mana pun.
+1. Extract `ProxyPanel-Beta-v0.1.8.zip` ke folder mana pun.
 2. Taruh **`gost.exe`** Anda di folder yang sama dengan `ProxyPanel-Beta.exe`
    (gost tidak dibundel di paket ini).
 3. Klik `ProxyPanel-Beta.exe`. Data awal dummy 20 entri, kredensial kosong.
@@ -23,19 +23,35 @@ dan multi-browser. Tiap akun/profil dikasih port lokal sendiri, IP/port berbeda-
    - Tab **URnetwork 78xx**: 10 Auth Client, port 7801–7810
      (2 Osaka, 2 Tokyo, 4 US, HK, SG). Edit, tempel HTTPS Proxy URL dari URnetwork.
      1 auth = 1 port lokal = 1 akun.
-   - Tab **Username/Password 79xx**: 10 proxy provider, port 7901–7910.
-     Edit, isi host, username, password.
+   - Tab **Proxy 79xx**: 10 proxy, port 7901–7910.
+     Edit, pilih protokol **HTTP** atau **SOCKS5**, isi host format
+     `host:port` (mis. `203.0.113.10:8888`). Username/password
+     **opsional**: kosongkan dua-duanya untuk proxy tanpa login,
+     atau isi dua-duanya untuk proxy yang pakai login. Provider
+     host-only tanpa login tetap terhitung **terisi** di label baris
+     dan Dashboard.
 5. Dashboard → **Start GOST**. Aplikasi membuat `gost.yaml` otomatis dari konfigurasi.
 6. Di Muse Switcher / multi-browser, isi proxy per akun:
    `http://127.0.0.1:7801`, `http://127.0.0.1:7901`, dst. **Tanpa password.**
    Timezone akun sesuaikan dengan kota port-nya.
 7. **Test IP** per port atau **Test semua IP** untuk cek IP keluar, kota, timezone.
+   Sesudah Test IP berhasil, **Kota/lokasi dan Timezone otomatis**
+   mengikuti hasil deteksi (78xx dan 79xx) dan tersimpan; edit manual
+   tetap bisa, Test IP berikutnya memperbarui lagi. Nama akun tidak
+   diubah otomatis.
    Kalau IP berubah dari catatan sebelumnya, barisnya ditandai **IP BERUBAH**.
+   Kolom **IP KELUAR** bersih: hanya alamat IP, satu baris. Kota dan
+   timezone hasil deteksi tampil di kolom **KOTA / TIMEZONE**
+   responsif: jendela lebar tetap 1 baris "kota, negara · timezone",
+   jendela sempit timezone turun utuh ke baris bawah. Data Test IP lama yang kolomnya sempat tertukar oleh
+   parser versi sebelumnya dipulihkan otomatis saat aplikasi dibuka,
+   tanpa menyentuh kredensial.
 
 Catatan jujur: IP URnetwork adalah IP provider residential, **tidak bisa dikunci
 mutlak selamanya** walau 1 auth 1 port. Kalau provider offline/sesi putus, IP bisa
-ganti. Aplikasi memantau dan menandai perubahan itu. Proxy provider username/password
-biasanya IP-nya jauh lebih tetap.
+ganti. Aplikasi memantau dan menandai perubahan itu. Proxy berbayar dengan login
+biasanya IP-nya jauh lebih tetap; proxy gratis tanpa login bisa mati
+atau ganti IP sewaktu-waktu.
 
 ## Keamanan kredensial
 
@@ -47,35 +63,40 @@ biasanya IP-nya jauh lebih tetap.
 
 ## Update tanpa download manual
 
-Menu **Pengaturan → Update aplikasi**:
+Menu **Pengaturan → Update aplikasi**. URL manifest default sudah terisi:
+`https://raw.githubusercontent.com/setiawan9-cpu/proxy-panel/main/update.json`
 
-1. Isi **URL manifest update**, klik **Simpan pengaturan**.
-2. Klik **Cek Update**. Kalau ada versi baru, versi + Change Log ditampilkan.
-3. Klik **Update Sekarang**: aplikasi backup `proxy-panel.json` dulu, download exe
-   baru, verifikasi sha256 (bila manifest menyediakan), ganti exe **di folder
-   portabel yang sama**, lalu restart. Konfigurasi dan port tetap.
-4. Kalau gagal, exe lama di-rollback dan pesan error ditampilkan apa adanya.
-5. Ada toggle **Update otomatis** (tersimpan; pengecekan manual tetap bisa kapan pun).
+1. Klik **Cek Update** (anti-cache, selalu membaca manifest terbaru).
+   Kalau ada versi baru, versi + Change Log ditampilkan.
+2. Klik **Update Sekarang**: aplikasi backup `proxy-panel.json` dulu,
+   download **zip update terkompresi sekitar 60–70 MB** (bukan exe
+   155 MB), verifikasi sha256 zip-nya, ekstrak exe, ganti exe **di
+   folder portabel yang sama**, lalu restart. Konfigurasi dan port tetap.
+3. Exe di dalam zip tetap tanpa kompresi single-file (format yang
+   terbukti bisa dibuka sejak perbaikan startup v0.1.2); yang
+   dikompresi hanya file unduhannya.
+4. Kalau gagal (termasuk sha256 tidak cocok, dengan hash manifest vs
+   unduhan ditampilkan ringkas), exe lama tidak disentuh/di-rollback.
+5. Ada toggle **Update otomatis** (tersimpan; pengecekan manual tetap
+   bisa kapan pun).
 
-### Cara menerbitkan update nanti (untuk pengelola)
+### Cara menerbitkan update (untuk pengelola)
 
-Upload exe versi baru ke hosting mana pun, lalu buat file manifest JSON:
+Rilis diterbitkan lewat GitHub Actions di repo
+`setiawan9-cpu/proxy-panel`: naikkan versi di `ProxyPanel.csproj` +
+CHANGELOG, push source, workflow build exe, membuat zip update,
+menerbitkan GitHub Release, lalu memperbarui `update.json`
+(version, url zip rilis, notes dari CHANGELOG, sha256 zip) dan
+meng-commit-nya. Manifest manual contohnya:
 
 ```json
 {
-  "version": "0.1.4",
-  "url": "https://contoh-hosting/ProxyPanel-Beta.exe",
+  "version": "0.1.8",
+  "url": "https://github.com/setiawan9-cpu/proxy-panel/releases/download/v0.1.8/ProxyPanel-Beta.zip",
   "notes": "Perbaikan ...",
-  "sha256": "hash-sha256-exe-baru"
+  "sha256": "hash-sha256-file-zip-update"
 }
 ```
-
-Isi URL manifest itu di Pengaturan. Naikkan `version` setiap rilis
-(v0.1.x perbaikan kecil, v0.2.0 fitur, v1.0.0 rilis besar).
-Belum ada server update bawaan; URL default kosong dan statusnya jujur
-"belum diatur" sampai Anda mengisinya. Karena manifest belum diatur,
-v0.1.3 ini masih di-download manual sekali lagi; sesudah manifest diatur,
-update berikutnya cukup lewat tombol Update di aplikasi.
 
 ## Backup / Import
 
@@ -99,8 +120,17 @@ File backup berisi kredensial — simpan privat.
 
 Sudah terverifikasi di sisi build: exe Windows x64 terbentuk, logika konfigurasi/
 generate gost.yaml/update-manifest dites dengan data dummy.
-v0.1.2 sudah terkonfirmasi kebuka visual di Windows Anda.
-**Belum tercek:** tampilan v0.1.3 di Windows 10 Anda (scroll hanya list,
-sidebar utuh, pill ringkas), gost.exe asli Anda, proxy asli, dan update dari
-server asli. Screenshot panel 79xx saat list di-scroll untuk verifikasi.
+v0.1.2 sudah terkonfirmasi kebuka visual di Windows Anda, v0.1.3
+scroll-hanya-list juga sudah terlihat di screenshot Anda.
+Screenshot v0.1.6 Anda membuktikan Osaka-1 7801 Aktif, Provider-US-1
+7901 SOCKS5 tanpa auth Aktif, dan GOST AKTIF; v0.1.8 memperbaiki label
+"(belum diisi)" dan hitungan Dashboard untuk provider host-only itu.
+**Belum tercek:** v0.1.8 di Windows 10 Anda (Provider-US-1 tanpa label
+"(belum diisi)", Dashboard PROXY terhitung 1 terisi, dan
+scrollbar semua panel/list/pratinjau yaml gelap ramping, 4 kartu
+Dashboard muat 1 baris, label Proxy 79xx, logo P di taskbar, dan
+kota/timezone otomatis sesudah Test IP, kolom IP bersih, dan
+kolom Kota/Timezone responsif),
+pill pilihan protokol HTTP/SOCKS5 v0.1.7, dan update zip dari rilis
+GitHub.
 Tes dummy dulu, laporkan hasilnya.

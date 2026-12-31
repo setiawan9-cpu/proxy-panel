@@ -8,7 +8,8 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>ProxyPanel-Beta</AssemblyName>
     <RootNamespace>ProxyPanel</RootNamespace>
-    <Version>0.1.3</Version>
+    <Version>0.1.8</Version>
+    <ApplicationIcon>proxy-panel.ico</ApplicationIcon>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -20,6 +21,261 @@
   <ItemGroup>
     <Compile Remove="backups/**/*.cs" />
     <Compile Remove="publish/**/*.cs" />
+    <Compile Remove="publish-v012/**/*.cs" />
+    <Compile Remove="publish-v013/**/*.cs" />
+    <Compile Remove="publish-v014/**/*.cs" />
+    <Compile Remove="publish-v015/**/*.cs" />
+    <Compile Remove="publish-v016/**/*.cs" />
+    <Compile Remove="publish-v017/**/*.cs" />
+    <Compile Remove="publish-v018/**/*.cs" />
+    <Compile Remove="github-repo/**/*.cs" />
     <None Remove="backups/**/*" />
+    <None Remove="github-repo/**/*" />
+    <Resource Include="proxy-panel.ico" />
+    <Resource Include="proxy-panel-icon.png" />
+    <Resource Remove="backups/**/*" />
+    <Resource Remove="github-repo/**/*" />
   </ItemGroup>
+
+  <!-- Logo P: file biner .ico/.png tidak ikut ter-push ke GitHub (snapshot
+       hanya teks), jadi bila belum ada, ikon dihasilkan saat build dari
+       bentuk vektor yang sama dengan proxy-panel-icon.svg. Build lokal yang
+       sudah punya .ico/.png tidak menimpa file yang ada. -->
+  <UsingTask TaskName="GenerateProxyPanelIcon" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <IcoPath ParameterType="System.String" Required="true" />
+      <PngPath ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Class" Language="cs"><![CDATA[
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+public class GenerateProxyPanelIcon : Microsoft.Build.Utilities.Task
+{
+    public string IcoPath { get; set; }
+    public string PngPath { get; set; }
+
+    struct Col { public double R, G, B, A; }
+
+    static double Clamp01(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+    static double Lerp(double a, double b, double t) { return a + (b - a) * t; }
+
+    static Col Over(Col d, double r, double g, double b, double a)
+    {
+        double oa = a + d.A * (1 - a);
+        if (oa <= 0) return new Col();
+        return new Col {
+            R = (r * a + d.R * d.A * (1 - a)) / oa,
+            G = (g * a + d.G * d.A * (1 - a)) / oa,
+            B = (b * a + d.B * d.A * (1 - a)) / oa,
+            A = oa };
+    }
+
+    // Signed distance ke rounded rect (x,y,w,h,rx) dalam ruang 1024.
+    static double SdfRR(double px, double py, double x, double y, double w, double h, double rx)
+    {
+        double cx = x + w / 2, cy = y + h / 2, hx = w / 2, hy = h / 2;
+        double dx = Math.Abs(px - cx) - (hx - rx);
+        double dy = Math.Abs(py - cy) - (hy - rx);
+        double ox = Math.Max(dx, 0), oy = Math.Max(dy, 0);
+        return Math.Sqrt(ox * ox + oy * oy) + Math.Min(Math.Max(dx, dy), 0) - rx;
+    }
+
+    static bool InP(double px, double py)
+    {
+        bool shape = SdfRR(px, py, 285, 205, 505, 380, 190) <= 0
+                  || SdfRR(px, py, 285, 205, 150, 620, 58) <= 0;
+        bool hole = SdfRR(px, py, 435, 338, 217, 114, 57) <= 0;
+        return shape && !hole;
+    }
+
+    static double DistSeg(double px, double py, double ax, double ay, double bx, double by)
+    {
+        double vx = bx - ax, vy = by - ay;
+        double t = Clamp01(((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy));
+        double dx = px - (ax + vx * t), dy = py - (ay + vy * t);
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    // Warna satu titik, bentuk sama persis dengan proxy-panel-icon.svg.
+    static Col Sample(double px, double py)
+    {
+        if (SdfRR(px, py, 32, 32, 960, 960, 220) > 0) return new Col();
+        double t = Clamp01((py - 32) / 960);
+        Col c = new Col { R = Lerp(0x1B, 0x0B, t), G = Lerp(0x2A, 0x12, t), B = Lerp(0x4A, 0x20, t), A = 1 };
+        double gd = Math.Sqrt((px - 848) * (px - 848) + (py - 80) * (py - 80)) / 624;
+        if (gd < 1) c = Over(c, 0x3B, 0x82, 0xF6, 0.35 * (1 - gd));
+        if (InP(px, py))
+        {
+            double u = Clamp01((px - 285) / 505);
+            double r, g, b;
+            if (u < 0.45) { double s = u / 0.45; r = Lerp(0xF8, 0x93, s); g = Lerp(0xFA, 0xC5, s); b = Lerp(0xFC, 0xFD, s); }
+            else { double s = (u - 0.45) / 0.55; r = Lerp(0x93, 0x25, s); g = Lerp(0xC5, 0x63, s); b = Lerp(0xFD, 0xEB, s); }
+            c = Over(c, r, g, b, 1);
+        }
+        if (DistSeg(px, py, 470, 748, 612, 668) <= 17 || DistSeg(px, py, 612, 668, 748, 748) <= 17)
+            c = Over(c, 0x22, 0xC5, 0x5E, 1);
+        double[][] nodes = { new[] { 470.0, 748, 34 }, new[] { 612.0, 668, 30 }, new[] { 748.0, 748, 46 } };
+        foreach (var n in nodes)
+        {
+            double d = Math.Sqrt((px - n[0]) * (px - n[0]) + (py - n[1]) * (py - n[1]));
+            if (d <= n[2] + 8) c = Over(c, 0x22, 0xC5, 0x5E, 1);
+            if (d <= n[2]) c = Over(c, 0x0B, 0x12, 0x20, 1);
+            if (d <= 11) c = Over(c, 0x4A, 0xDE, 0x80, 1);
+        }
+        if (Math.Abs(SdfRR(px, py, 38, 38, 948, 948, 214)) <= 5)
+            c = Over(c, 0x40, 0x69, 0xAA, 1);
+        return c;
+    }
+
+    static byte[] RenderRgba(int size)
+    {
+        const int SS = 4;
+        byte[] rgba = new byte[size * size * 4];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            double r = 0, g = 0, b = 0, a = 0;
+            for (int sy = 0; sy < SS; sy++)
+            for (int sx = 0; sx < SS; sx++)
+            {
+                Col c = Sample((x + (sx + 0.5) / SS) / size * 1024,
+                               (y + (sy + 0.5) / SS) / size * 1024);
+                r += c.R * c.A; g += c.G * c.A; b += c.B * c.A; a += c.A;
+            }
+            double n = SS * SS;
+            int i = (y * size + x) * 4;
+            if (a > 0)
+            {
+                rgba[i] = (byte)Math.Round(r / a);
+                rgba[i + 1] = (byte)Math.Round(g / a);
+                rgba[i + 2] = (byte)Math.Round(b / a);
+            }
+            rgba[i + 3] = (byte)Math.Round(a / n * 255);
+        }
+        return rgba;
+    }
+
+    static uint[] CrcTable()
+    {
+        uint[] table = new uint[256];
+        for (uint i = 0; i < 256; i++)
+        {
+            uint c = i;
+            for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            table[i] = c;
+        }
+        return table;
+    }
+
+    static void WriteChunk(MemoryStream ms, uint[] table, string type, byte[] data)
+    {
+        byte[] len = BitConverter.GetBytes((uint)data.Length);
+        if (BitConverter.IsLittleEndian) Array.Reverse(len);
+        ms.Write(len, 0, 4);
+        byte[] typeBytes = System.Text.Encoding.ASCII.GetBytes(type);
+        ms.Write(typeBytes, 0, 4);
+        ms.Write(data, 0, data.Length);
+        uint crc = 0xFFFFFFFFu;
+        foreach (byte by in typeBytes) crc = table[(crc ^ by) & 0xFF] ^ (crc >> 8);
+        foreach (byte by in data) crc = table[(crc ^ by) & 0xFF] ^ (crc >> 8);
+        crc ^= 0xFFFFFFFFu;
+        byte[] crcBytes = BitConverter.GetBytes(crc);
+        if (BitConverter.IsLittleEndian) Array.Reverse(crcBytes);
+        ms.Write(crcBytes, 0, 4);
+    }
+
+    static byte[] EncodePng(int size)
+    {
+        byte[] rgba = RenderRgba(size);
+        byte[] raw = new byte[size * (size * 4 + 1)];
+        for (int y = 0; y < size; y++)
+            Array.Copy(rgba, y * size * 4, raw, y * (size * 4 + 1) + 1, size * 4);
+        byte[] idat;
+        using (var ms = new MemoryStream())
+        {
+            // Zlib blok stored (tanpa kompresi): tidak butuh referensi
+            // System.IO.Compression yang tidak selalu ketemu task MSBuild.
+            // Ukuran ikon membesar sedikit, zip update tetap mengompresnya.
+            ms.WriteByte(0x78); ms.WriteByte(0x01);
+            int pos = 0;
+            while (pos < raw.Length)
+            {
+                int block = Math.Min(65535, raw.Length - pos);
+                ms.WriteByte((byte)(pos + block >= raw.Length ? 1 : 0));
+                ms.WriteByte((byte)(block & 0xFF)); ms.WriteByte((byte)(block >> 8));
+                int nlen = ~block & 0xFFFF;
+                ms.WriteByte((byte)(nlen & 0xFF)); ms.WriteByte((byte)(nlen >> 8));
+                ms.Write(raw, pos, block);
+                pos += block;
+            }
+            uint adlerA = 1, adlerB = 0;
+            foreach (byte by in raw) { adlerA = (adlerA + by) % 65521; adlerB = (adlerB + adlerA) % 65521; }
+            uint adler = (adlerB << 16) | adlerA;
+            byte[] ab = BitConverter.GetBytes(adler);
+            if (BitConverter.IsLittleEndian) Array.Reverse(ab);
+            ms.Write(ab, 0, 4);
+            idat = ms.ToArray();
+        }
+        uint[] table = CrcTable();
+        using (var ms = new MemoryStream())
+        {
+            ms.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, 0, 8);
+            byte[] ihdr = new byte[13];
+            byte[] w = BitConverter.GetBytes((uint)size);
+            if (BitConverter.IsLittleEndian) Array.Reverse(w);
+            Array.Copy(w, 0, ihdr, 0, 4); Array.Copy(w, 0, ihdr, 4, 4);
+            ihdr[8] = 8; ihdr[9] = 6; // 8-bit RGBA
+            WriteChunk(ms, table, "IHDR", ihdr);
+            WriteChunk(ms, table, "IDAT", idat);
+            WriteChunk(ms, table, "IEND", new byte[0]);
+            return ms.ToArray();
+        }
+    }
+
+    public override bool Execute()
+    {
+        if (!File.Exists(PngPath))
+        {
+            File.WriteAllBytes(PngPath, EncodePng(512));
+            Log.LogMessage("Logo P dihasilkan saat build: " + PngPath);
+        }
+        if (!File.Exists(IcoPath))
+        {
+            int[] sizes = { 16, 24, 32, 48, 64, 128, 256 };
+            var pngs = new List<byte[]>();
+            foreach (int s in sizes) pngs.Add(EncodePng(s));
+            using (var ms = new MemoryStream())
+            using (var bw = new BinaryWriter(ms))
+            {
+                bw.Write((ushort)0); bw.Write((ushort)1); bw.Write((ushort)sizes.Length);
+                int offset = 6 + sizes.Length * 16;
+                for (int i = 0; i < sizes.Length; i++)
+                {
+                    bw.Write((byte)(sizes[i] >= 256 ? 0 : sizes[i]));
+                    bw.Write((byte)(sizes[i] >= 256 ? 0 : sizes[i]));
+                    bw.Write((byte)0); bw.Write((byte)0);
+                    bw.Write((ushort)1); bw.Write((ushort)32);
+                    bw.Write(pngs[i].Length); bw.Write(offset);
+                    offset += pngs[i].Length;
+                }
+                foreach (byte[] p in pngs) bw.Write(p);
+                File.WriteAllBytes(IcoPath, ms.ToArray());
+            }
+            Log.LogMessage("Logo P dihasilkan saat build: " + IcoPath);
+        }
+        return true;
+    }
+}
+]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="GenerateProxyPanelIcon" BeforeTargets="PrepareForBuild"
+          Condition="!Exists('$(MSBuildProjectDirectory)\proxy-panel.ico') Or !Exists('$(MSBuildProjectDirectory)\proxy-panel-icon.png')">
+    <GenerateProxyPanelIcon IcoPath="$(MSBuildProjectDirectory)\proxy-panel.ico"
+                            PngPath="$(MSBuildProjectDirectory)\proxy-panel-icon.png" />
+  </Target>
 </Project>

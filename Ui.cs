@@ -10,7 +10,7 @@ using Microsoft.Win32;
 namespace ProxyPanel;
 
 // Bahasa desain satu untuk semua panel: gelap modern seperti demo.
-// Dashboard, URnetwork 78xx, Username/Password 79xx, Pengaturan,
+// Dashboard, URnetwork 78xx, Proxy 79xx, Pengaturan,
 // form Tambah/Edit, dialog, About, Change Log — tidak ada gaya jadul tertinggal.
 public static class Theme
 {
@@ -87,6 +87,111 @@ public static class Theme
         return (ControlTemplate)System.Windows.Markup.XamlReader.Parse(xaml);
     }
 
+    // Scrollbar bawaan Windows putih besar sangat mencolok di panel gelap
+    // (screenshot Pak Rak). Style implisit ini dipasang di Resources tiap
+    // window, jadi kena semua ScrollViewer: list 78xx/79xx, Pengaturan,
+    // dan scrollbar internal TextBox pratinjau gost.yaml. Track gelap,
+    // thumb ramping terlihat, hover/drag biru aksen jelas.
+    public static void ApplyDarkScrollBars(FrameworkElement root)
+    {
+        var xaml = """
+        <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+          <Style x:Key="DarkScrollThumbStyle" TargetType="Thumb">
+            <Setter Property="Background" Value="#334E7A"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                  <Border Background="{TemplateBinding Background}"
+                          CornerRadius="5" Margin="2"/>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="#3B82F6"/>
+              </Trigger>
+              <Trigger Property="IsDragging" Value="True">
+                <Setter Property="Background" Value="#60A5FA"/>
+              </Trigger>
+            </Style.Triggers>
+          </Style>
+          <Style x:Key="DarkScrollPageButtonStyle" TargetType="RepeatButton">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                  <Border Background="{TemplateBinding Background}"/>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+          <Style TargetType="ScrollBar">
+            <Setter Property="Background" Value="#0B1220"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width" Value="10"/>
+            <Setter Property="MinWidth" Value="10"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="ScrollBar">
+                  <Grid Background="{TemplateBinding Background}">
+                    <Track x:Name="PART_Track" IsDirectionReversed="True">
+                      <Track.DecreaseRepeatButton>
+                        <RepeatButton x:Name="DecreaseButton"
+                                      Command="ScrollBar.PageUpCommand"
+                                      Style="{StaticResource DarkScrollPageButtonStyle}"/>
+                      </Track.DecreaseRepeatButton>
+                      <Track.Thumb>
+                        <Thumb x:Name="PART_Thumb" MinHeight="32"
+                               Style="{StaticResource DarkScrollThumbStyle}"/>
+                      </Track.Thumb>
+                      <Track.IncreaseRepeatButton>
+                        <RepeatButton x:Name="IncreaseButton"
+                                      Command="ScrollBar.PageDownCommand"
+                                      Style="{StaticResource DarkScrollPageButtonStyle}"/>
+                      </Track.IncreaseRepeatButton>
+                    </Track>
+                  </Grid>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="Orientation" Value="Horizontal">
+                      <Setter Property="Width" Value="Auto"/>
+                      <Setter Property="MinWidth" Value="0"/>
+                      <Setter Property="Height" Value="10"/>
+                      <Setter Property="MinHeight" Value="10"/>
+                      <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
+                      <Setter TargetName="DecreaseButton" Property="Command" Value="ScrollBar.PageLeftCommand"/>
+                      <Setter TargetName="IncreaseButton" Property="Command" Value="ScrollBar.PageRightCommand"/>
+                      <Setter TargetName="PART_Thumb" Property="MinHeight" Value="0"/>
+                      <Setter TargetName="PART_Thumb" Property="MinWidth" Value="32"/>
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                      <Setter Property="Opacity" Value="0.35"/>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+        </ResourceDictionary>
+        """;
+        root.Resources.MergedDictionaries.Add(
+            (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(xaml));
+    }
+
+    // Logo P Proxy Panel: ikon jendela/taskbar dari resource tertanam.
+    // ApplicationIcon di csproj memasang .ico yang sama ke exe.
+    public static void ApplyWindowIcon(Window window)
+    {
+        try
+        {
+            window.Icon = new System.Windows.Media.Imaging.BitmapImage(
+                new Uri("pack://application:,,,/proxy-panel-icon.png"));
+        }
+        catch { /* ikon exe tetap dari ApplicationIcon */ }
+    }
+
     public static TextBox Input(string text = "", bool readOnly = false, bool mono = false) => new()
     {
         Text = text, IsReadOnly = readOnly, FontSize = 13,
@@ -116,6 +221,8 @@ public class MsgDialog : Window
         Title = title; Width = 520; SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Theme.Bg; ResizeMode = ResizeMode.NoResize;
+        Theme.ApplyDarkScrollBars(this);
+        Theme.ApplyWindowIcon(this);
         var stack = new StackPanel { Margin = new Thickness(22) };
         stack.Children.Add(Theme.T(title, 17, true));
         stack.Children.Add(new Border { Height = 10 });
@@ -150,7 +257,7 @@ public class MainWindow : Window
     readonly Dictionary<string, Button> navBtns = new();
     readonly TextBlock headerStatus = Theme.T("", 13, true);
     readonly TextBlock headerVersion = Theme.T("", 12, false, Theme.Muted);
-    readonly WrapPanel dashCards = new();
+    readonly Grid dashCards = new();
     readonly TextBox txtYaml = Theme.Input("", readOnly: true, mono: true);
     readonly StackPanel rowsUr = new(), rowsProv = new();
     readonly TextBox txtUpdateUrl = Theme.Input();
@@ -159,6 +266,12 @@ public class MainWindow : Window
     readonly TextBlock lblUpdateStatus = Theme.T("", 13, false, Theme.Muted);
     readonly Button btnApplyUpdate;
     ProxyEntry? selUr, selProv;
+    // Cache status port: render/klik list membaca cache ini (instan),
+    // cek port asli jalan async paralel di background.
+    readonly Dictionary<int, bool> portOpenCache = new();
+    bool portCheckRunning;
+    int portCheckSeq;
+    readonly TextBlock lblPortCheck = Theme.T("", 12, false, Theme.Muted);
     UpdateManifest? pendingManifest;
     readonly DispatcherTimer monitorTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     DateTime lastAutoTest = DateTime.Now;
@@ -169,6 +282,8 @@ public class MainWindow : Window
         Width = 1180; Height = 760; MinWidth = 860; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Theme.Bg;
+        Theme.ApplyDarkScrollBars(this);
+        Theme.ApplyWindowIcon(this);
         btnApplyUpdate = Theme.Btn("Update Sekarang", async (_, _) => await ApplyUpdateAsync(), primary: true);
         btnApplyUpdate.IsEnabled = false;
 
@@ -197,8 +312,14 @@ public class MainWindow : Window
             if (!Store.GostRunning) return;
             if ((DateTime.Now - lastAutoTest).TotalMinutes < Store.Config.Settings.MonitorMinutes) return;
             lastAutoTest = DateTime.Now;
-            foreach (var p in Store.Config.Proxies.Where(p => p.HasSecret || p.Host != ""))
-                await Store.TestProxyAsync(p);
+            var targets = Store.Config.Proxies.Where(Store.IsConfigured).ToList();
+            using var gate = new System.Threading.SemaphoreSlim(5);
+            await Task.WhenAll(targets.Select(async p =>
+            {
+                await gate.WaitAsync();
+                try { await Store.TestProxyAsync(p); }
+                finally { gate.Release(); }
+            }));
             RefreshAll();
         };
         monitorTimer.Start();
@@ -232,7 +353,7 @@ public class MainWindow : Window
         foreach (var (key, label) in new[]
         {
             ("dash", "▦  Dashboard"), ("ur", "⬢  URnetwork 78xx"),
-            ("prov", "⬣  Username/Password 79xx"), ("set", "⚙  Pengaturan"),
+            ("prov", "⬣  Proxy 79xx"), ("set", "⚙  Pengaturan"),
         })
         {
             var b = new Button
@@ -284,6 +405,8 @@ public class MainWindow : Window
         left.Children.Add(headerVersion);
         grid.Children.Add(left);
         var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        lblPortCheck.Margin = new Thickness(0, 0, 14, 0);
+        right.Children.Add(lblPortCheck);
         right.Children.Add(headerStatus);
         Grid.SetColumn(right, 1);
         grid.Children.Add(right);
@@ -312,11 +435,16 @@ public class MainWindow : Window
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        // Empat kartu Dashboard selalu 1 baris: kolom Grid sama lebar,
+        // kartu ramping mengikuti lebar jendela, tidak turun 3+1.
+        if (dashCards.ColumnDefinitions.Count == 0)
+            for (int i = 0; i < 4; i++)
+                dashCards.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.Children.Add(dashCards);
         var bar = new WrapPanel { Margin = new Thickness(0, 14, 0, 6) };
-        bar.Children.Add(Theme.Btn("▶  Start GOST", (_, _) => { MsgDialog.Show(this, "GOST", Store.StartGost()); RefreshAll(); }, primary: true));
+        bar.Children.Add(Theme.Btn("▶  Start GOST", async (_, _) => { MsgDialog.Show(this, "GOST", await Store.StartGostAsync()); RefreshAll(); }, primary: true));
         bar.Children.Add(Theme.Btn("■  Stop GOST", (_, _) => { Store.StopGost(); RefreshAll(); }));
-        bar.Children.Add(Theme.Btn("↻  Restart GOST", (_, _) => { Store.StopGost(); System.Threading.Thread.Sleep(400); MsgDialog.Show(this, "GOST", Store.StartGost()); RefreshAll(); }));
+        bar.Children.Add(Theme.Btn("↻  Restart GOST", async (_, _) => { Store.StopGost(); await Task.Delay(400); MsgDialog.Show(this, "GOST", await Store.StartGostAsync()); RefreshAll(); }));
         bar.Children.Add(Theme.Btn("Test semua IP", async (_, _) => await TestAllAsync()));
         bar.Children.Add(Theme.Btn("Refresh", (_, _) => RefreshAll()));
         Grid.SetRow(bar, 1);
@@ -345,11 +473,25 @@ public class MainWindow : Window
 
     Border DashCard(string label, string value, string note, Brush accent, Brush soft)
     {
-        var s = new StackPanel { Width = 196 };
-        s.Children.Add(Theme.T(label, 12, true, Theme.Muted));
-        s.Children.Add(Theme.T(value, 24, true, accent));
-        s.Children.Add(Theme.T(note, 12, false, Theme.Muted));
-        return Theme.Card(s, soft, new Thickness(0, 0, 12, 8));
+        // Ramping/kecil supaya 4 kartu muat 1 baris di lebar jendela
+        // Pak Rak, tetap terbaca: label 11, nilai 20, catatan 11.5.
+        var s = new StackPanel();
+        s.Children.Add(Theme.T(label, 11, true, Theme.Muted, false));
+        s.Children.Add(Theme.T(value, 20, true, accent, false));
+        s.Children.Add(Theme.T(note, 11.5, false, Theme.Muted));
+        return new Border
+        {
+            Background = soft, BorderBrush = Theme.Border, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 10, 12, 10),
+            Margin = new Thickness(0, 0, 8, 8), Child = s,
+        };
+    }
+
+    void AddDashCard(Border card, int column)
+    {
+        if (column == 3) card.Margin = new Thickness(0, 0, 0, 8);
+        Grid.SetColumn(card, column);
+        dashCards.Children.Add(card);
     }
 
     // ---------- Tabel proxy 78xx / 79xx ----------
@@ -363,7 +505,7 @@ public class MainWindow : Window
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        grid.Children.Add(Theme.T(isUr ? "URnetwork Auth Client" : "Proxy Username/Password", 18, true));
+        grid.Children.Add(Theme.T(isUr ? "URnetwork Auth Client" : "Proxy", 18, true));
         var desc = Theme.T(isUr
             ? "Satu Auth Client = satu port 78xx = satu akun. IP residential tidak bisa dikunci mutlak; aplikasi menandai kalau IP berubah."
             : "Kredensial upstream disimpan lokal. Ke Muse Switcher/multi-browser cukup http://127.0.0.1:79xx tanpa password.",
@@ -404,11 +546,11 @@ public class MainWindow : Window
     static Grid Cols()
     {
         var g = new Grid();
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.4, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.55, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.7, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.8, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.35, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.5, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.05, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.75, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.85, GridUnitType.Star) });
         return g;
     }
 
@@ -431,33 +573,67 @@ public class MainWindow : Window
         foreach (var p in Store.Config.Proxies.Where(x => x.Kind == kind).OrderBy(x => x.Port))
         {
             bool selected = Selected(kind)?.Id == p.Id;
+            bool configured = Store.IsConfigured(p);
             var g = Cols();
             void Cell(int col, FrameworkElement el) { el.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(el, col); g.Children.Add(el); }
-            Cell(0, Theme.T(p.Name + (p.HasSecret ? "" : " (belum diisi)"), 13, true));
+            // Provider host-only tanpa login tetap terisi;
+            // jangan pakai HasSecret untuk label ini.
+            Cell(0, Theme.T(p.Name + (configured ? "" : " (belum diisi)"), 13, true));
             Cell(1, Theme.Pill(p.Port.ToString(), Theme.Text, Theme.Panel2));
-            Cell(2, Theme.T(p.LastIp == "" ? "—" : $"{p.LastIp} · {p.LastCountry} · {p.LastCity}", 13));
-            Cell(3, Theme.T($"{p.City} · {p.Timezone}", 13, false, Theme.Muted));
-            bool open = Store.PortListening(p.Port);
-            string status = p.Status + (p.IpChanged ? " · ⚠ IP BERUBAH" : "") +
-                            (open ? " · port terbuka" : " · port tertutup") +
-                            (p.LastCheck != "" ? $" · {p.LastCheck}" : "");
-            Brush fg = p.IpChanged ? Theme.Red : p.Status == "Aktif" && open ? Theme.Green
-                : p.Status.StartsWith("Gagal") ? Theme.Red : Theme.Yellow;
-            Brush bg = p.IpChanged || p.Status.StartsWith("Gagal") ? Theme.RedSoft
-                : p.Status == "Aktif" && open ? Theme.GreenSoft : Theme.YellowSoft;
+            // IP KELUAR bersih: hanya alamat IP, satu baris, tanpa
+            // kota/negara di bawahnya. Kota dan timezone hasil deteksi
+            // tampil di kolom KOTA/TIMEZONE. Kedua panel 78xx/79xx
+            // memakai FillRows yang sama, jadi tidak ada kelas bug beda.
+            Cell(2, Theme.T(p.LastIp == "" ? "—" : p.LastIp, 13, false, null, false));
+            // KOTA/TIMEZONE responsif, bukan dipaksa selalu dua baris:
+            // WrapPanel berisi kota dan timezone sebagai elemen utuh.
+            // Jendela lebar = "kota, negara · timezone" tetap 1 baris;
+            // jendela sempit = timezone turun utuh ke baris bawah.
+            // Keduanya NoWrap, jadi timezone tidak patah di tengah kata
+            // seperti "America/ Los_Angeles".
+            var place = new WrapPanel { Orientation = Orientation.Horizontal };
+            var cityText = Theme.T(
+                string.IsNullOrWhiteSpace(p.City) ? "—" : p.City.Trim(),
+                12.5, false, Theme.Text, false);
+            cityText.VerticalAlignment = VerticalAlignment.Center;
+            place.Children.Add(cityText);
+            if (!string.IsNullOrWhiteSpace(p.Timezone))
+            {
+                var tzText = Theme.T("· " + p.Timezone.Trim(), 11, false, Theme.Muted, false);
+                tzText.Margin = new Thickness(6, 2, 0, 0);
+                tzText.VerticalAlignment = VerticalAlignment.Center;
+                place.Children.Add(tzText);
+            }
+            Cell(3, place);
+            // Dari cache saja, TANPA cek port sinkron: render harus instan.
+            // Port belum pernah dicek ditandai jujur "port dicek…".
+            bool known = portOpenCache.TryGetValue(p.Port, out bool open);
+            // Status awal tampilan juga dari IsConfigured yang sama, supaya
+            // data lama "Belum diisi" pada provider host-only tidak tampil
+            // lagi dan entri kosong tidak mengaku "Belum dites"/"Aktif".
+            string baseStatus = !configured ? "Belum diisi"
+                : p.Status == "Belum diisi" ? "Belum dites" : p.Status;
+            bool ipChanged = configured && p.IpChanged;
+            string status = baseStatus + (ipChanged ? " · ⚠ IP BERUBAH" : "") +
+                            (!known ? " · port dicek…" : open ? " · port terbuka" : " · port tertutup") +
+                            (configured && p.LastCheck != "" ? $" · {p.LastCheck}" : "");
+            Brush fg = ipChanged ? Theme.Red : baseStatus == "Aktif" && known && open ? Theme.Green
+                : baseStatus.StartsWith("Gagal") ? Theme.Red : Theme.Yellow;
+            Brush bg = ipChanged || baseStatus.StartsWith("Gagal") ? Theme.RedSoft
+                : baseStatus == "Aktif" && known && open ? Theme.GreenSoft : Theme.YellowSoft;
             Cell(4, Theme.Pill(status, fg, bg));
             var row = new Border
             {
                 Background = selected ? Theme.AccentSoft : Brushes.Transparent,
                 BorderBrush = Theme.Border, BorderThickness = new Thickness(0, 1, 0, 0),
-                CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 7, 12, 7),
+                CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 6, 12, 6),
                 Cursor = Cursors.Hand, Child = g,
             };
             var entry = p;
             row.MouseLeftButtonUp += (_, _) =>
             {
                 if (kind == "ur") selUr = entry; else selProv = entry;
-                RefreshAll();
+                FillRows(rowsUr, "ur"); FillRows(rowsProv, "provider"); // klik = instan, tanpa cek port/yaml
             };
             rows.Children.Add(row);
         }
@@ -516,17 +692,42 @@ public class MainWindow : Window
         about.Children.Add(Theme.T("About", 15, true));
         about.Children.Add(Theme.T(
             $"Proxy Panel Beta v{Store.AppVersion} (Portabel)\n\n" +
-            "Mengelola URnetwork Auth Client (78xx) dan proxy username/password (79xx) lewat GOST lokal untuk Muse Switcher dan multi-browser.\n\n" +
+            "Mengelola URnetwork Auth Client (78xx) dan proxy HTTP/SOCKS5 (79xx, login opsional) lewat GOST lokal untuk Muse Switcher dan multi-browser.\n\n" +
             "Tanpa installer, tanpa registry, tanpa AppData. Semua file di folder aplikasi. Folder dipindah = aplikasi ikut pindah utuh.\n\n" +
             "Folder aplikasi: " + Store.BaseDir, 13, false, Theme.Muted));
         bottom.Children.Add(Theme.Card(about, margin: new Thickness(0, 0, 12, 0)));
         var log = new StackPanel();
         log.Children.Add(Theme.T("Change Log", 15, true));
         log.Children.Add(Theme.T(
+            "v0.1.8 — Provider tanpa login terhitung terisi:\n" +
+            "• Satu definisi IsConfigured untuk label, Dashboard, status awal, pemantauan, Test IP, dan gost.yaml\n" +
+            "• Provider host valid tanpa login tidak lagi berlabel (belum diisi) dan terhitung di Dashboard\n" +
+            "• URnetwork terisi dari HTTPS Proxy URL valid; auth provider harus sepasang atau kosong semua\n" +
+            "• Scrollbar semua panel/list/pratinjau yaml gelap ramping, hover biru, tidak putih besar lagi\n" +
+            "• Kartu Dashboard ramping 4 kolom selalu 1 baris; istilah panel 79xx diringkas jadi Proxy\n" +
+            "• Logo P gelap-biru aksen rute proxy untuk taskbar, ikon exe, dan jendela\n" +
+            "• Kota/timezone otomatis dari hasil Test IP (78xx dan 79xx), nama akun tidak diubah\n" +
+            "• Kolom IP keluar bersih hanya alamat IP satu baris\n" +
+            "• Kolom Kota/Timezone responsif: lebar 1 baris, sempit timezone turun rapi\n\n" +
+            "v0.1.7 — Pilihan protokol terbaca:\n" +
+            "• Dropdown protokol diganti dua tombol/pill HTTP dan SOCKS5, yang terpilih biru teks putih\n" +
+            "• Dropdown lama latar putih, teksnya putih-di-atas-putih tidak terbaca\n\n" +
+            "v0.1.6 — Proxy provider tanpa login + pilihan HTTP/SOCKS5:\n" +
+            "• Proxy 79xx boleh tanpa login (proxy gratis); kosongkan dua-duanya\n" +
+            "• Pilihan protokol HTTP / SOCKS5 di form provider, tersimpan di config, config lama tetap HTTP\n" +
+            "• Host wajib format host:port valid; login harus sepasang atau kosong semua\n\n" +
+            "v0.1.5 — Perbaikan kolom IP/kota tertukar:\n" +
+            "• Test IP membaca jawaban JSON ip-api berdasarkan nama field, bukan posisi CSV\n" +
+            "• Data lama yang bergeser (mis. IP tampil sebagai timezone) dipulihkan otomatis saat aplikasi dibuka, kredensial tidak disentuh\n" +
+            "• Kolom IP keluar bersih hanya IP; kota/timezone hasil deteksi di kolom Kota/Timezone\n\n" +
+            "v0.1.4 — Perbaikan lag list proxy:\n" +
+            "• Klik/navigasi/render list instan dari cache, tidak ada cek port sinkron di UI\n" +
+            "• Status port dicek async paralel di background, pill diperbarui tanpa membekukan UI\n" +
+            "• URL manifest update default terisi + anti-cache; gagal sha256 menampilkan hash ringkas\n\n" +
             "v0.1.3 — Scroll hanya list-nya:\n" +
             "• Panel 78xx/79xx: judul, tombol, header kolom tetap diam, yang scroll hanya daftar proxy\n" +
             "• Dashboard/Pengaturan: sidebar dan header tetap, konten panjang saja yang scroll\n" +
-            "• Label sidebar Username/Password 79xx utuh tidak kepotong\n" +
+            "• Label sidebar Proxy 79xx utuh tidak kepotong\n" +
             "• Pill status dan port ringkas, baris list rapat\n\n" +
             "v0.1.2 — Perbaikan aplikasi tidak bisa dibuka (mati diam-diam):\n" +
             "• Seluruh startup dibungkus pencatatan: tahap + error lengkap ke startup.log\n" +
@@ -572,27 +773,66 @@ public class MainWindow : Window
         headerStatus.Foreground = Store.GostRunning ? Theme.Green : Theme.Red;
         headerVersion.Text = $"Beta v{Store.AppVersion} · Portabel · update via tombol di Pengaturan";
         dashCards.Children.Clear();
-        dashCards.Children.Add(DashCard("GOST", Store.GostRunning ? "AKTIF" : "MATI",
-            Store.GostRunning ? "gost.exe jalan di folder aplikasi" : "klik Start GOST untuk menjalankan",
-            Store.GostRunning ? Theme.Green : Theme.Red, Store.GostRunning ? Theme.GreenSoft : Theme.RedSoft));
-        dashCards.Children.Add(DashCard("URNETWORK", $"{ur.Count} port", $"78xx · {ur.Count(p => p.HasSecret)} terisi", Theme.Accent, Theme.AccentSoft));
-        dashCards.Children.Add(DashCard("USERNAME/PASSWORD", $"{prov.Count} port", $"79xx · {prov.Count(p => p.HasSecret)} terisi", Theme.Accent, Theme.AccentSoft));
-        dashCards.Children.Add(DashCard("IP BERUBAH", changed.Count.ToString(),
-            changed.Count == 0 ? "tidak ada IP yang berubah" : string.Join(", ", changed.Select(p => p.Name)),
-            changed.Count == 0 ? Theme.Green : Theme.Yellow, changed.Count == 0 ? Theme.GreenSoft : Theme.YellowSoft));
-        txtYaml.Text = Store.GenerateGostYaml(true);
+        AddDashCard(DashCard("GOST", Store.GostRunning ? "AKTIF" : "MATI",
+            Store.GostRunning ? "gost.exe jalan" : "klik Start GOST",
+            Store.GostRunning ? Theme.Green : Theme.Red, Store.GostRunning ? Theme.GreenSoft : Theme.RedSoft), 0);
+        AddDashCard(DashCard("URNETWORK", $"{ur.Count} port", $"78xx · {ur.Count(Store.IsConfigured)} terisi", Theme.Accent, Theme.AccentSoft), 1);
+        AddDashCard(DashCard("PROXY", $"{prov.Count} port", $"79xx · {prov.Count(Store.IsConfigured)} terisi", Theme.Accent, Theme.AccentSoft), 2);
+        AddDashCard(DashCard("IP BERUBAH", changed.Count.ToString(),
+            changed.Count == 0 ? "tidak ada yang berubah" : string.Join(", ", changed.Select(p => p.Name)),
+            changed.Count == 0 ? Theme.Green : Theme.Yellow, changed.Count == 0 ? Theme.GreenSoft : Theme.YellowSoft), 3);
+        string yaml = Store.GenerateGostYaml(true);
+        if (txtYaml.Text != yaml) txtYaml.Text = yaml; // hindari relayout TextBox tiap refresh
         FillRows(rowsUr, "ur");
         FillRows(rowsProv, "provider");
         if (!txtUpdateUrl.IsFocused) txtUpdateUrl.Text = Store.Config.Settings.UpdateUrl;
         chkAuto.IsChecked = Store.Config.Settings.AutoUpdate;
         if (!txtMonitor.IsFocused) txtMonitor.Text = Store.Config.Settings.MonitorMinutes.ToString();
+        _ = CheckPortsInBackgroundAsync();
+    }
+
+    // Cek status semua port async paralel; UI tetap responsif.
+    // Hasil lama (seq basi) dibuang supaya tidak menimpa hasil terbaru.
+    async Task CheckPortsInBackgroundAsync()
+    {
+        portCheckSeq++;
+        if (portCheckRunning) return; // putaran berjalan akan mengulang bila seq berubah
+        portCheckRunning = true;
+        lblPortCheck.Text = "mengecek port…";
+        try
+        {
+            int seq;
+            do
+            {
+                seq = portCheckSeq;
+                var ports = Store.Config.Proxies.Select(p => p.Port).ToList();
+                var results = await Store.CheckPortsAsync(ports);
+                foreach (var kv in results) portOpenCache[kv.Key] = kv.Value;
+                FillRows(rowsUr, "ur");
+                FillRows(rowsProv, "provider");
+            } while (seq != portCheckSeq); // ada refresh baru saat cek berjalan: ulang sekali
+        }
+        catch { /* status tetap dari cache terakhir, jujur apa adanya */ }
+        finally
+        {
+            portCheckRunning = false;
+            lblPortCheck.Text = "";
+        }
     }
 
     async Task TestAllAsync()
     {
-        var results = new List<string>();
-        foreach (var p in Store.Config.Proxies.OrderBy(x => x.Port))
-            results.Add(await Store.TestProxyAsync(p));
+        // Paralel terbatas (5 sekaligus): tidak menunggu 20 proxy berurutan,
+        // UI tidak beku, urutan hasil tetap per port.
+        var ordered = Store.Config.Proxies.OrderBy(x => x.Port).ToList();
+        var results = new string[ordered.Count];
+        using var gate = new System.Threading.SemaphoreSlim(5);
+        await Task.WhenAll(ordered.Select(async (p, i) =>
+        {
+            await gate.WaitAsync();
+            try { results[i] = await Store.TestProxyAsync(p); }
+            finally { gate.Release(); }
+        }));
         MsgDialog.Show(this, "Test semua IP", string.Join("\n\n", results));
         RefreshAll();
     }
@@ -620,7 +860,7 @@ public class MainWindow : Window
 
     void SaveSettings()
     {
-        Store.Config.Settings.UpdateUrl = txtUpdateUrl.Text.Trim();
+        Store.Config.Settings.UpdateUrl = txtUpdateUrl.Text.Trim() == "" ? Store.DefaultUpdateUrl : txtUpdateUrl.Text.Trim();
         Store.Config.Settings.AutoUpdate = chkAuto.IsChecked == true;
         Store.Config.Settings.MonitorMinutes = int.TryParse(txtMonitor.Text, out var m) ? Math.Clamp(m, 1, 1440) : 15;
         Store.Save();
@@ -689,7 +929,11 @@ public class MainWindow : Window
         try
         {
             var c = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(dlg.FileName));
-            if (c == null || c.Proxies.Count == 0) throw new Exception("File backup tidak valid.");
+            if (c == null) throw new Exception("File backup tidak valid.");
+            // Backup lama ikut dinormalisasi, termasuk pemulihan data
+            // Test IP yang kolomnya bergeser oleh parser ip-api lama.
+            Store.NormalizeConfig(c);
+            if (c.Proxies.Count == 0) throw new Exception("File backup tidak valid.");
             if (c.Proxies.GroupBy(p => p.Port).Any(g => g.Count() > 1)) throw new Exception("Ada port dobel di file backup.");
             if (!MsgDialog.Confirm(this, "Import backup",
                 "Import akan mengganti konfigurasi sekarang (config lama dibackup otomatis). Lanjut?")) return;
@@ -709,6 +953,26 @@ public class EditProxyWindow : Window
 {
     readonly TextBox txtName = Theme.Input(), txtCity = Theme.Input(), txtTz = Theme.Input();
     readonly TextBox txtPort = Theme.Input(), txtHost = Theme.Input(), txtUser = Theme.Input();
+    // Pilihan protokol dua tombol/pill, bukan ComboBox: dropdown bawaan WPF
+    // latarnya putih dan teks tema gelap jadi putih-di-atas-putih tidak
+    // terbaca (screenshot v0.1.6 Pak Rak). Pill yang terpilih biru aksen
+    // teks putih, yang tidak terpilih gelap teks terang — selalu terbaca.
+    string selectedProtocol = "http";
+    Button? btnHttp, btnSocks5;
+
+    void SetProtocol(string protocol)
+    {
+        selectedProtocol = Store.NormalizeProtocol(protocol);
+        foreach (var (btn, value) in new[] { (btnHttp, "http"), (btnSocks5, "socks5") })
+        {
+            if (btn == null) continue;
+            bool on = selectedProtocol == value;
+            btn.Background = on ? Theme.Accent : Theme.Panel2;
+            btn.BorderBrush = on ? Theme.Accent : Theme.Border;
+            btn.Foreground = on ? Brushes.White : Theme.Text;
+            btn.FontWeight = on ? FontWeights.Bold : FontWeights.SemiBold;
+        }
+    }
     readonly PasswordBox pwdSecret = new()
     {
         FontSize = 13, FontFamily = new FontFamily("Segoe UI"), Foreground = Theme.Text,
@@ -725,10 +989,12 @@ public class EditProxyWindow : Window
         this.kind = kind;
         this.existing = existing;
         bool isUr = kind == "ur";
-        Title = (existing == null ? "Tambah " : "Edit ") + (isUr ? "Auth Client URnetwork" : "Proxy Username/Password");
+        Title = (existing == null ? "Tambah " : "Edit ") + (isUr ? "Auth Client URnetwork" : "Proxy");
         Width = 520; SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Theme.Bg; ResizeMode = ResizeMode.NoResize;
+        Theme.ApplyDarkScrollBars(this);
+        Theme.ApplyWindowIcon(this);
 
         var stack = new StackPanel { Margin = new Thickness(24) };
         stack.Children.Add(Theme.T(Title, 18, true));
@@ -741,11 +1007,31 @@ public class EditProxyWindow : Window
         Field("Nama / label akun", txtName);
         Field("Kota / lokasi", txtCity);
         Field("Timezone", txtTz);
+        stack.Children.Add(Theme.T(
+            "Kota/timezone terisi otomatis sesudah Test IP berhasil; edit manual tetap bisa, Test IP berikutnya memperbarui lagi.",
+            12, false, Theme.Muted));
         Field(isUr ? "Port lokal (78xx)" : "Port lokal (79xx)", txtPort);
         if (!isUr)
         {
-            Field("Host proxy", txtHost);
-            Field("Username", txtUser);
+            btnHttp = Theme.Btn("HTTP", (_, _) => SetProtocol("http"));
+            btnSocks5 = Theme.Btn("SOCKS5", (_, _) => SetProtocol("socks5"));
+            foreach (var b in new[] { btnHttp, btnSocks5 })
+            {
+                b.MinWidth = 120;
+                b.Padding = new Thickness(18, 9, 18, 9);
+                b.Margin = new Thickness(0, 0, 10, 0);
+            }
+            var protocolBar = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(0, 4, 0, 10),
+            };
+            protocolBar.Children.Add(btnHttp);
+            protocolBar.Children.Add(btnSocks5);
+            SetProtocol("http");
+            Field("Protokol proxy", protocolBar);
+            Field("Host proxy (host:port)", txtHost);
+            Field("Username (opsional, kosongkan bila proxy tanpa login)", txtUser);
         }
         // Rahasia + mata hitam-putih polos tanpa lingkaran
         var secretGrid = new Grid { Margin = new Thickness(0, 4, 0, 10) };
@@ -770,10 +1056,13 @@ public class EditProxyWindow : Window
         };
         Grid.SetColumn(eye, 1);
         secretGrid.Children.Add(eye);
-        Field(isUr ? "HTTPS Proxy URL" : "Password", secretGrid);
+        Field(isUr ? "HTTPS Proxy URL" : "Password (opsional, kosongkan bila proxy tanpa login)", secretGrid);
         stack.Children.Add(Theme.T(
-            existing?.HasSecret == true ? "Sudah tersimpan — kosongkan kalau tidak diubah."
-            : isUr ? "Contoh: https://host:7161" : "", 12, false, Theme.Muted));
+            existing?.HasSecret == true
+                ? isUr ? "Sudah tersimpan — kosongkan kalau tidak diubah."
+                       : "Password sudah tersimpan — kosongkan kalau tidak diubah. Kosongkan username juga bila mau menghapus login."
+                : isUr ? "Contoh: https://host:7161"
+                       : "Proxy tanpa login: kosongkan username dan password dua-duanya.", 12, false, Theme.Muted));
         var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         bar.Children.Add(Theme.Btn("Batal", (_, _) => { DialogResult = false; Close(); }));
         bar.Children.Add(Theme.Btn("Simpan", (_, _) => Save(), primary: true));
@@ -784,6 +1073,7 @@ public class EditProxyWindow : Window
         {
             txtName.Text = existing.Name; txtCity.Text = existing.City; txtTz.Text = existing.Timezone;
             txtPort.Text = existing.Port.ToString(); txtHost.Text = existing.Host; txtUser.Text = existing.Username;
+            SetProtocol(existing.Protocol);
             // rahasia tidak pernah ditampilkan balik
         }
         else
@@ -802,18 +1092,33 @@ public class EditProxyWindow : Window
         }
         var p = existing ?? new ProxyEntry { Kind = kind, Id = Store.Config.Proxies.Select(x => x.Id).DefaultIfEmpty(0).Max() + 1 };
         string oldName = p.Name, oldCity = p.City, oldTz = p.Timezone, oldHost = p.Host, oldUser = p.Username;
+        string oldProtocol = p.Protocol, oldPassword = p.Password, oldAuthUrl = p.AuthUrl;
         int oldPort = p.Port;
         p.Name = txtName.Text.Trim(); p.City = txtCity.Text.Trim(); p.Timezone = txtTz.Text.Trim();
         p.Port = port; p.Host = txtHost.Text.Trim(); p.Username = txtUser.Text.Trim();
+        if (kind != "ur")
+            p.Protocol = selectedProtocol;
         string secret = secretVisible ? txtSecretPlain.Text : pwdSecret.Password;
-        if (secret != "")
+        if (kind == "ur")
         {
-            if (kind == "ur") p.AuthUrl = secret.Trim(); else p.Password = secret;
+            if (secret != "") p.AuthUrl = secret.Trim();
         }
+        else if (secret != "")
+        {
+            p.Password = secret;
+        }
+        else if (p.Username == "")
+        {
+            // Username dikosongkan = proxy tanpa login: password lama
+            // ikut dihapus supaya tidak tertinggal auth setengah.
+            p.Password = "";
+        }
+        // Username terisi + password kosong saat edit = password lama tetap.
         string? err = Store.Validate(p, existing?.Id ?? 0);
         if (err != null)
         {
             p.Name = oldName; p.City = oldCity; p.Timezone = oldTz; p.Host = oldHost; p.Username = oldUser; p.Port = oldPort;
+            p.Protocol = oldProtocol; p.Password = oldPassword; p.AuthUrl = oldAuthUrl;
             MsgDialog.Show(this, "Tidak valid", err);
             return;
         }
